@@ -103,7 +103,8 @@ namespace DuctWallOpenings
 
                 string titleSuffix = kind == HostKind.Wall ? "в стенах" : "в полах/перекрытиях";
                 FamilySelectionWindow window = new FamilySelectionWindow(
-                    doc, allSymbols, hasPreselection, titleSuffix);
+                    doc, allSymbols, hasPreselection, titleSuffix, kind == HostKind.Wall);
+                new WindowInteropHelper(window).Owner = uiApp.MainWindowHandle;
 
                 bool? result = window.ShowDialog();
                 if (result != true || window.SelectedSymbol == null)
@@ -117,6 +118,8 @@ namespace DuctWallOpenings
                 string depthParamName = window.DepthParam;
                 bool useSelectedOnly = window.UseSelectedOnly;
                 bool useCurrentViewOnly = window.UseCurrentViewOnly;
+                bool withinCurrentView = useCurrentViewOnly || (useSelectedOnly && hasPreselection &&
+                    FilteredElementCollector.IsViewValidForElementIteration(doc, doc.ActiveView.Id));
                 bool useDucts = window.UseDucts;
                 bool usePipes = window.UsePipes;
                 bool useTrays = window.UseTrays;
@@ -128,7 +131,7 @@ namespace DuctWallOpenings
                 }
 
                 // Use the same view and coordinates for both engineering elements and structures.
-                var scope = new OpeningViewScope(doc, useCurrentViewOnly ? doc.ActiveView : null);
+                var scope = new OpeningViewScope(doc, withinCurrentView ? doc.ActiveView : null);
                 List<MepInfo> mepElements = CollectMepCurves(
                     scope, useDucts, usePipes, useTrays, useSelectedOnly && hasPreselection, preselectedMep);
 
@@ -141,14 +144,16 @@ namespace DuctWallOpenings
                     return Result.Cancelled;
                 }
 
-                List<HostInfo> hosts = CollectHosts(scope, kind);
+                List<HostInfo> hosts = CollectHosts(scope, kind, window.SelectedWallTypes);
 
                 if (hosts.Count == 0)
                 {
-                    TaskDialog.Show("Информация",
-                        kind == HostKind.Wall
-                            ? "Не найдено стен (включая связанные модели)."
-                            : "Не найдено полов/перекрытий (включая связанные модели).");
+                    string msg = kind == HostKind.Floor ? "Не найдено полов/перекрытий (включая связанные модели)."
+                               : "Не найдено стен (включая связанные модели).";
+                    if (window.SelectedWallTypes != null)
+                        msg = withinCurrentView ? "На текущем виде нет стен выбранных типов."
+                                               : "В проекте и связях нет стен выбранных типов.";
+                    TaskDialog.Show("Информация", msg);
                     return Result.Cancelled;
                 }
 
@@ -220,14 +225,7 @@ namespace DuctWallOpenings
                                     {
                                     placement.Start();
                                     Level openingLevel = OpeningRoundingService.FindLevel(doc, intersectPoint.Z);
-                                    FamilyInstance opening = doc.Create.NewFamilyInstance(
-                                        intersectPoint,
-                                        openingSymbol,
-                                        openingLevel,
-                                        StructuralType.NonStructural);
-                                    if (opening == null) { skippedCount++; continue; }
-
-                                    doc.Regenerate();
+                                    FamilyInstance opening = OpeningPlacementService.Place(doc, openingSymbol, intersectPoint, openingLevel);
 
                                     if (kind == HostKind.Wall)
                                     {
@@ -294,7 +292,7 @@ namespace DuctWallOpenings
                 if (usePipes) modes.Add("трубы");
                 if (useTrays) modes.Add("лотки");
                 info = "Типы: " + string.Join(", ", modes) + "\n" + info;
-                if (useSelectedOnly) info = "Режим: только выбранные\n" + info;
+                if (useSelectedOnly) info = (withinCurrentView ? "Режим: выбранные на текущем виде\n" : "Режим: только выбранные\n") + info;
                 else if (useCurrentViewOnly) info = "Режим: только текущий вид\n" + info;
                 if (errorLog.Count > 0)
                 {
@@ -389,10 +387,14 @@ namespace DuctWallOpenings
 
         public static List<HostInfo> CollectFloors(Document doc) => CollectHosts(new OpeningViewScope(doc, null), HostKind.Floor);
 
-        private static List<HostInfo> CollectHosts(OpeningViewScope scope, HostKind kind)
+        private static List<HostInfo> CollectHosts(OpeningViewScope scope, HostKind kind,
+            HashSet<(Document Document, ElementId TypeId)> wallTypes = null)
         {
             Type hostClass = kind == HostKind.Wall ? typeof(Wall) : typeof(Floor);
-            return scope.Collect(new ElementClassFilter(hostClass))
+            var candidates = scope.Collect(new ElementClassFilter(hostClass));
+            if (kind == HostKind.Wall && wallTypes != null)
+                candidates = candidates.Where(item => wallTypes.Contains((item.Element.Document, item.Element.GetTypeId())));
+            return candidates
                 .Select(item => new HostInfo { Element = item.Element, Transform = item.ModelToProject }).ToList();
         }
 
@@ -853,20 +855,7 @@ namespace DuctWallOpenings
             }
 
             Level openingLevel = OpeningRoundingService.FindLevel(doc, xYZ5.Z, familyInstance.LevelId);
-            FamilyInstance familyInstance2 = null;
-            if (hostElem != null)
-            {
-                familyInstance2 = doc.Create.NewFamilyInstance(xYZ5, openingSymbol, hostElem, openingLevel, StructuralType.NonStructural);
-            }
-            else
-            {
-                familyInstance2 = doc.Create.NewFamilyInstance(xYZ5, openingSymbol, openingLevel, StructuralType.NonStructural);
-            }
-
-            if (familyInstance2 == null)
-            {
-                throw new Exception("Не удалось создать новое семейство отверстия.");
-            }
+            FamilyInstance familyInstance2 = OpeningPlacementService.Place(doc, openingSymbol, xYZ5, openingLevel, hostElem);
 
             doc.Regenerate();
             if (kind == OpeningsRunner.HostKind.Wall)
@@ -1146,6 +1135,7 @@ namespace DuctWallOpenings
         public bool UseDucts { get; private set; } = true;
         public bool UsePipes { get; private set; } = true;
         public bool UseTrays { get; private set; } = true;
+        internal HashSet<(Document Document, ElementId TypeId)> SelectedWallTypes { get; private set; }
 
         private List<SymbolItem> _allItems;
 
@@ -1177,13 +1167,19 @@ namespace DuctWallOpenings
         }
 
         public FamilySelectionWindow(Document doc, List<FamilySymbol> symbols, bool hasPreselection, string titleSuffix)
+            : this(doc, symbols, hasPreselection, titleSuffix, false)
+        {
+        }
+
+        internal FamilySelectionWindow(Document doc, List<FamilySymbol> symbols, bool hasPreselection, string titleSuffix,
+            bool filterWallTypes)
         {
             _doc = doc;
             Title = "Параметры расстановки отверстий " + titleSuffix + " - BimboClub Tools";
             Width = 620;
             Height = 740;
             MaxHeight = SystemParameters.WorkArea.Height;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
 
             // Настройка темы оформления BimboClub (Темная тема)
@@ -1277,6 +1273,33 @@ namespace DuctWallOpenings
             grid.Children.Add(typesPanel);
             row++;
 
+            if (filterWallTypes)
+            {
+                AddLabel(grid, "Типы стен", row);
+                var wallTypeButton = new Button
+                {
+                    Content = "Все типы…",
+                    Style = GetRoundedButtonStyle(5),
+                    Background = bgBrush,
+                    Foreground = Brushes.White,
+                    MinHeight = 26,
+                    Margin = new Thickness(0, 0, 0, 8)
+                };
+                wallTypeButton.Click += (s, e) =>
+                {
+                    var chooser = new OpeningWallTypeWindow(doc, SelectedWallTypes) { Owner = this };
+                    if (chooser.ShowDialog() == true)
+                    {
+                        SelectedWallTypes = chooser.SelectedWallTypes;
+                        wallTypeButton.Content = SelectedWallTypes == null ? "Все типы…" : $"Выбрано типов — {SelectedWallTypes.Count}…";
+                    }
+                };
+                Grid.SetRow(wallTypeButton, row);
+                Grid.SetColumn(wallTypeButton, 1);
+                grid.Children.Add(wallTypeButton);
+                row++;
+            }
+
             AddLabel(grid, "Поиск:", row);
             _searchBox = new TextBox { Style = textBoxStyle, Margin = new Thickness(0, 0, 0, 5) };
             Grid.SetRow(_searchBox, row); Grid.SetColumn(_searchBox, 1);
@@ -1359,10 +1382,12 @@ namespace DuctWallOpenings
             grid.Children.Add(_chkSelectedOnly);
             row++;
 
+            bool canUseCurrentView = doc.ActiveView != null && FilteredElementCollector.IsViewValidForElementIteration(doc, doc.ActiveView.Id);
             _chkCurrentView = new CheckBox
             {
                 Content = "Только элементы на текущем виде",
-                IsChecked = false,
+                IsEnabled = canUseCurrentView,
+                IsChecked = canUseCurrentView && !hasPreselection,
                 Margin = new Thickness(0, 3, 0, 10),
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = Brushes.White

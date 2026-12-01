@@ -170,12 +170,7 @@ namespace BimboClub
 
                                             Level openingLevel = OpeningRoundingService.FindLevel(doc, point.Z);
                                             // Place instance
-                                            FamilyInstance opening = doc.Create.NewFamilyInstance(
-                                                point, 
-                                                symbolToPlace, 
-                                                openingLevel,
-                                                Autodesk.Revit.DB.Structure.StructuralType.NonStructural
-                                            );
+                                            FamilyInstance opening = OpeningPlacementService.Place(doc, symbolToPlace, point, openingLevel);
 
                                             // Determine MEP sizes
                                             double mepWidth = 0;
