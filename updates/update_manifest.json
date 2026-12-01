@@ -1,13 +1,12 @@
 {
-  "latestVersion": "3.0.6",
+  "latestVersion": "3.0.7",
   "releaseDate": "2026-12-01",
   "changelog": [
-    "Расстановка отверстий на текущем виде учитывает точные границы повёрнутой 3D-рамки.",
-    "Распознаются пересечения с видимыми элементами из связанных моделей с учётом положения и поворота связи.",
-    "В Revit 2024 проверены пересечения внутри и снаружи рамки и исключение скрытой связи."
+    "Исправлено смещение отверстий по высоте при размещении на уровнях с ненулевой отметкой.",
+    "В команде «Отверстия в стенах» можно выбрать типы стен из проекта и загруженных связей."
   ],
   "packages": {
-    "net48": "https://raw.githubusercontent.com/Nesterro/BimboClub/dd5b859fc4fd130403bd91371382841e0a7c0152/updates/packages/3.0.6/bimboclub_net48.zip",
-    "net8": "https://raw.githubusercontent.com/Nesterro/BimboClub/dd5b859fc4fd130403bd91371382841e0a7c0152/updates/packages/3.0.6/bimboclub_net8.zip"
+    "net48": "https://raw.githubusercontent.com/Nesterro/BimboClub/67d89b310bedb0cf7768f5ec4acc7c4dc6c94860/updates/packages/3.0.7/bimboclub_net48.zip",
+    "net8": "https://raw.githubusercontent.com/Nesterro/BimboClub/67d89b310bedb0cf7768f5ec4acc7c4dc6c94860/updates/packages/3.0.7/bimboclub_net8.zip"
   }
 }
