@@ -127,10 +127,10 @@ namespace DuctWallOpenings
                     return Result.Cancelled;
                 }
 
-                // Сбор MEP-элементов
+                // Use the same view and coordinates for both engineering elements and structures.
+                var scope = new OpeningViewScope(doc, useCurrentViewOnly ? doc.ActiveView : null);
                 List<MepInfo> mepElements = CollectMepCurves(
-                    doc, useDucts, usePipes, useTrays,
-                    useSelectedOnly && hasPreselection, useCurrentViewOnly, preselectedMep);
+                    scope, useDucts, usePipes, useTrays, useSelectedOnly && hasPreselection, preselectedMep);
 
                 if (mepElements.Count == 0)
                 {
@@ -141,9 +141,7 @@ namespace DuctWallOpenings
                     return Result.Cancelled;
                 }
 
-                List<HostInfo> hosts = kind == HostKind.Wall
-                    ? CollectWalls(doc)
-                    : CollectFloors(doc);
+                List<HostInfo> hosts = CollectHosts(scope, kind);
 
                 if (hosts.Count == 0)
                 {
@@ -214,40 +212,9 @@ namespace DuctWallOpenings
                             {
                                 try
                                 {
-                                    XYZ intersectPoint = null;
-                                    double hostThickness = 0;
+                                    XYZ intersectPoint = GetPlacementPoint(mepLine, hostInfo, kind, scope, out double hostThickness);
+                                    if (intersectPoint == null) continue;
 
-                                    if (kind == HostKind.Wall)
-                                    {
-                                        Wall wall = hostInfo.Element as Wall;
-                                        if (wall == null) continue;
-                                        Transform tr = hostInfo.Transform ?? Transform.Identity;
-
-                                        LocationCurve wallLc = wall.Location as LocationCurve;
-                                        if (wallLc == null || wallLc.Curve == null) continue;
-                                        Line wallLineLocal = wallLc.Curve as Line;
-                                        if (wallLineLocal == null) continue;
-
-                                        Curve wallCurve = wallLineLocal.CreateTransformed(tr);
-                                        Line wallLine = wallCurve as Line;
-                                        if (wallLine == null) continue;
-
-                                        if (!IsMepInsideWallHeight(mepLine, wall, tr)) continue;
-
-                                        intersectPoint = GetWallIntersection(mepLine, wallLine);
-                                        if (intersectPoint == null) continue;
-
-                                        try { hostThickness = wall.Width; } catch { }
-                                    }
-                                    else
-                                    {
-                                        Floor floor = hostInfo.Element as Floor;
-                                        if (floor == null) continue;
-                                        Transform tr = hostInfo.Transform ?? Transform.Identity;
-
-                                        intersectPoint = GetFloorIntersection(mepLine, floor, tr, out hostThickness);
-                                        if (intersectPoint == null) continue;
-                                    }
 
                                     using (var placement = new SubTransaction(doc))
                                     {
@@ -371,119 +338,24 @@ namespace DuctWallOpenings
             return list;
         }
 
-        private static bool IsMepInView(MEPCurve mep, View activeView, Transform tr)
+        private static List<MepInfo> CollectMepCurves(OpeningViewScope scope, bool useDucts, bool usePipes, bool useTrays,
+            bool selectedOnly, List<MEPCurve> preselected)
         {
-            try
-            {
-                BoundingBoxXYZ viewBB = activeView.get_BoundingBox(null);
-                if (viewBB == null) return true;
-
-                BoundingBoxXYZ mepBB = mep.get_BoundingBox(null);
-                if (mepBB == null) return false;
-
-                XYZ min = tr.OfPoint(mepBB.Min);
-                XYZ max = tr.OfPoint(mepBB.Max);
-                double mepMinX = Math.Min(min.X, max.X);
-                double mepMaxX = Math.Max(min.X, max.X);
-                double mepMinY = Math.Min(min.Y, max.Y);
-                double mepMaxY = Math.Max(min.Y, max.Y);
-                double mepMinZ = Math.Min(min.Z, max.Z);
-                double mepMaxZ = Math.Max(min.Z, max.Z);
-
-                if (mepMaxX < viewBB.Min.X || mepMinX > viewBB.Max.X) return false;
-                if (mepMaxY < viewBB.Min.Y || mepMinY > viewBB.Max.Y) return false;
-                if (mepMaxZ < viewBB.Min.Z || mepMinZ > viewBB.Max.Z) return false;
-
-                return true;
-            }
-            catch { return true; }
-        }
-
-        private static List<MepInfo> CollectMepCurves(Document doc,
-            bool useDucts, bool usePipes, bool useTrays,
-            bool selectedOnly, bool currentViewOnly,
-            List<MEPCurve> preselected)
-        {
-            var result = new List<MepInfo>();
+            var types = new List<Type>();
+            if (useDucts) types.Add(typeof(Duct));
+            if (usePipes) types.Add(typeof(Pipe));
+            if (useTrays) types.Add(typeof(CableTray));
 
             if (selectedOnly)
             {
-                foreach (var m in preselected)
-                {
-                    if (m is Duct && useDucts) result.Add(new MepInfo { Element = m, Transform = Transform.Identity });
-                    else if (m is Pipe && usePipes) result.Add(new MepInfo { Element = m, Transform = Transform.Identity });
-                    else if (m is CableTray && useTrays) result.Add(new MepInfo { Element = m, Transform = Transform.Identity });
-                }
-                return result;
+                return preselected.Where(element => types.Any(type => type.IsInstanceOfType(element)))
+                    .Select(element => new MepInfo { Element = element, Transform = Transform.Identity }).ToList();
             }
 
-            // 1. Из основного документа
-            ElementId viewId = currentViewOnly ? doc.ActiveView.Id : null;
-
-            if (useDucts)
-            {
-                var c = viewId != null
-                    ? new FilteredElementCollector(doc, viewId)
-                    : new FilteredElementCollector(doc);
-                foreach (var x in c.OfClass(typeof(Duct)).Cast<MEPCurve>())
-                    result.Add(new MepInfo { Element = x, Transform = Transform.Identity });
-            }
-            if (usePipes)
-            {
-                var c = viewId != null
-                    ? new FilteredElementCollector(doc, viewId)
-                    : new FilteredElementCollector(doc);
-                foreach (var x in c.OfClass(typeof(Pipe)).Cast<MEPCurve>())
-                    result.Add(new MepInfo { Element = x, Transform = Transform.Identity });
-            }
-            if (useTrays)
-            {
-                var c = viewId != null
-                    ? new FilteredElementCollector(doc, viewId)
-                    : new FilteredElementCollector(doc);
-                foreach (var x in c.OfClass(typeof(CableTray)).Cast<MEPCurve>())
-                    result.Add(new MepInfo { Element = x, Transform = Transform.Identity });
-            }
-
-            // 2. Из связанных документов
-            foreach (var link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>())
-            {
-                if (link == null) continue;
-                Document linkDoc = link.GetLinkDocument();
-                if (linkDoc == null) continue;
-                Transform tr = link.GetTotalTransform() ?? Transform.Identity;
-
-                if (useDucts)
-                {
-                    var c = new FilteredElementCollector(linkDoc);
-                    foreach (var x in c.OfClass(typeof(Duct)).Cast<MEPCurve>())
-                    {
-                        if (currentViewOnly && !IsMepInView(x, doc.ActiveView, tr)) continue;
-                        result.Add(new MepInfo { Element = x, Transform = tr });
-                    }
-                }
-                if (usePipes)
-                {
-                    var c = new FilteredElementCollector(linkDoc);
-                    foreach (var x in c.OfClass(typeof(Pipe)).Cast<MEPCurve>())
-                    {
-                        if (currentViewOnly && !IsMepInView(x, doc.ActiveView, tr)) continue;
-                        result.Add(new MepInfo { Element = x, Transform = tr });
-                    }
-                }
-                if (useTrays)
-                {
-                    var c = new FilteredElementCollector(linkDoc);
-                    foreach (var x in c.OfClass(typeof(CableTray)).Cast<MEPCurve>())
-                    {
-                        if (currentViewOnly && !IsMepInView(x, doc.ActiveView, tr)) continue;
-                        result.Add(new MepInfo { Element = x, Transform = tr });
-                    }
-                }
-            }
-
-            return result;
+            return scope.Collect(new ElementMulticlassFilter(types))
+                .Select(item => new MepInfo { Element = (MEPCurve)item.Element, Transform = item.ModelToProject }).ToList();
         }
+
 
         // ---- Габариты MEP-элемента ----
         private static void GetMepDimensions(Element e, out double width, out double height, out double diameter)
@@ -513,62 +385,49 @@ namespace DuctWallOpenings
         }
 
         // ---- Стены и полы ----
-        public static List<HostInfo> CollectWalls(Document doc)
-        {
-            var result = new List<HostInfo>();
-            foreach (var w in new FilteredElementCollector(doc).OfClass(typeof(Wall)).Cast<Wall>())
-                if (w != null) result.Add(new HostInfo { Element = w, Transform = Transform.Identity });
+        public static List<HostInfo> CollectWalls(Document doc) => CollectHosts(new OpeningViewScope(doc, null), HostKind.Wall);
 
-            foreach (var link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>())
-            {
-                if (link == null) continue;
-                Document linkDoc = link.GetLinkDocument();
-                if (linkDoc == null) continue;
-                Transform tr = link.GetTotalTransform() ?? Transform.Identity;
-                foreach (var w in new FilteredElementCollector(linkDoc).OfClass(typeof(Wall)).Cast<Wall>())
-                    if (w != null) result.Add(new HostInfo { Element = w, Transform = tr });
-            }
-            return result;
+        public static List<HostInfo> CollectFloors(Document doc) => CollectHosts(new OpeningViewScope(doc, null), HostKind.Floor);
+
+        private static List<HostInfo> CollectHosts(OpeningViewScope scope, HostKind kind)
+        {
+            Type hostClass = kind == HostKind.Wall ? typeof(Wall) : typeof(Floor);
+            return scope.Collect(new ElementClassFilter(hostClass))
+                .Select(item => new HostInfo { Element = item.Element, Transform = item.ModelToProject }).ToList();
         }
 
-        public static List<HostInfo> CollectFloors(Document doc)
+        internal static XYZ GetPlacementPoint(Line mepLine, HostInfo host, HostKind kind, OpeningViewScope scope, out double hostThickness)
         {
-            var result = new List<HostInfo>();
-            foreach (var f in new FilteredElementCollector(doc).OfClass(typeof(Floor)).Cast<Floor>())
-                if (f != null) result.Add(new HostInfo { Element = f, Transform = Transform.Identity });
-
-            foreach (var link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).Cast<RevitLinkInstance>())
+            hostThickness = 0;
+            XYZ point;
+            if (kind == HostKind.Wall)
             {
-                if (link == null) continue;
-                Document linkDoc = link.GetLinkDocument();
-                if (linkDoc == null) continue;
-                Transform tr = link.GetTotalTransform() ?? Transform.Identity;
-                foreach (var f in new FilteredElementCollector(linkDoc).OfClass(typeof(Floor)).Cast<Floor>())
-                    if (f != null) result.Add(new HostInfo { Element = f, Transform = tr });
+                var wall = (Wall)host.Element;
+                if (!(wall.Location is LocationCurve location) || !(location.Curve is Line wallLine)) return null;
+
+                point = GetWallIntersection(mepLine, (Line)wallLine.CreateTransformed(host.Transform));
+                if (point == null || !IsPointInsideWallHeight(point, wall, host.Transform)) return null;
+                hostThickness = wall.Width;
             }
-            return result;
+            else
+            {
+                point = GetFloorIntersection(mepLine, (Floor)host.Element, host.Transform, out hostThickness);
+            }
+
+            return point != null && scope.ContainsPlacement(point) ? point : null;
         }
 
-        private static bool IsMepInsideWallHeight(Line mepLine, Wall wall, Transform tr)
+        private static bool IsPointInsideWallHeight(XYZ point, Wall wall, Transform transform)
         {
-            try
-            {
-                BoundingBoxXYZ bb = wall.get_BoundingBox(null);
-                if (bb == null) return true;
-                XYZ min = tr.OfPoint(bb.Min);
-                XYZ max = tr.OfPoint(bb.Max);
-                double zmin = Math.Min(min.Z, max.Z);
-                double zmax = Math.Max(min.Z, max.Z);
+            var box = wall.get_BoundingBox(null);
+            if (box == null) return true;
 
-                double dz1 = mepLine.GetEndPoint(0).Z;
-                double dz2 = mepLine.GetEndPoint(1).Z;
-                double dzMin = Math.Min(dz1, dz2);
-                double dzMax = Math.Max(dz1, dz2);
-
-                return dzMax >= zmin - 0.01 && dzMin <= zmax + 0.01;
-            }
-            catch { return true; }
+            Transform toProject = transform.Multiply(box.Transform);
+            double z1 = toProject.OfPoint(box.Min).Z;
+            double z2 = toProject.OfPoint(box.Max).Z;
+            return point.Z >= Math.Min(z1, z2) - 0.01 && point.Z <= Math.Max(z1, z2) + 0.01;
         }
+
 
         private static XYZ GetWallIntersection(Line mepLine, Line wallLine)
         {
@@ -605,11 +464,9 @@ namespace DuctWallOpenings
             if (!IsPointOnSegment(point, ds2, de2)) return null;
             if (!IsPointOnSegment(point, ws2, we2)) return null;
 
-            double len = mepLine.Length;
-            if (len < 1e-9) return null;
-
-            double param = mepLine2D.Project(point).Parameter;
-            return mepLine.Evaluate(param / len, true);
+            XYZ planDirection = de2 - ds2;
+            double fraction = (point - ds2).DotProduct(planDirection) / planDirection.DotProduct(planDirection);
+            return mepLine.Evaluate(Math.Max(0, Math.Min(1, fraction)), true);
         }
 
         private static XYZ GetFloorIntersection(Line mepLine, Floor floor, Transform tr, out double thickness)
