@@ -1,12 +1,12 @@
 {
-  "latestVersion": "3.0.7",
-  "releaseDate": "2026-12-01",
+  "latestVersion": "3.0.8",
+  "releaseDate": "2026-12-07",
   "changelog": [
-    "Исправлено смещение отверстий по высоте при размещении на уровнях с ненулевой отметкой.",
-    "В команде «Отверстия в стенах» можно выбрать типы стен из проекта и загруженных связей."
+    "Добавлена команда «Мониторинг осей и уровней» для копирования и закрепления элементов из связи.",
+    "Команда проверяет изменения в источнике и создаёт планы этажей по новым уровням без дублей."
   ],
   "packages": {
-    "net48": "https://raw.githubusercontent.com/Nesterro/BimboClub/67d89b310bedb0cf7768f5ec4acc7c4dc6c94860/updates/packages/3.0.7/bimboclub_net48.zip",
-    "net8": "https://raw.githubusercontent.com/Nesterro/BimboClub/67d89b310bedb0cf7768f5ec4acc7c4dc6c94860/updates/packages/3.0.7/bimboclub_net8.zip"
+    "net48": "https://raw.githubusercontent.com/Nesterro/BimboClub/93e9183ce959025021b190c88b5cbb9f1d1529b6/updates/packages/3.0.8/bimboclub_net48.zip",
+    "net8": "https://raw.githubusercontent.com/Nesterro/BimboClub/93e9183ce959025021b190c88b5cbb9f1d1529b6/updates/packages/3.0.8/bimboclub_net8.zip"
   }
 }
