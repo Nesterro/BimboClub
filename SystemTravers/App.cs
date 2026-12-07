@@ -173,6 +173,11 @@ namespace BimboClub
 				ToolTip = "Устанавливает область подрезки вида вокруг выбранных элементов с заданным отступом."
 			};
 
+			PushButtonData pushButtonDataDatumMonitor = new PushButtonData("cmdDatumMonitor", "Мониторинг осей и уровней", text4, "BimboClub.DatumMonitorCommand")
+			{
+				ToolTip = "Копирует и закрепляет оси и уровни из связи, проверяет их изменения и создаёт планы по новым уровням."
+			};
+
 			PushButtonData pushButtonDataExtraSchedule = new PushButtonData("cmdExtraSchedule", "Допы в\nспеку", text4, "BimboClub.ExtraScheduleItems.ExtraScheduleItemsCommand")
 			{
 				ToolTip = "Добавление немоделируемых элементов (крепеж, герметики, изоляция, кабели, краска и др.) в спецификации Revit (ADSK) без создания 3D геометрии."
@@ -221,6 +226,7 @@ namespace BimboClub
 			SetRibbonIcon(pushButtonDataRiser, "riser");
 			SetRibbonIcon(pushButtonDataConnect, "pipe_connect");
 			SetRibbonIcon(pushButtonDataCrop, "crop");
+			SetRibbonIcon(pushButtonDataDatumMonitor, "datum_monitor");
 			SetRibbonIcon(pushButtonDataExtraSchedule, "specs");
 			SetRibbonIcon(pushButtonDataConnectConnectors, "connect");
 			SetRibbonIcon(pushButtonDataFamilyDxf, "family_dxf");
@@ -238,6 +244,7 @@ namespace BimboClub
 					pd.AddPushButton(pushButtonDataCrop);
 					pd.AddPushButton(pushButtonDataFilterCopyBcc);
 					pd.AddPushButton(pushButtonDataTags);
+					pd.AddPushButton(pushButtonDataDatumMonitor);
 				}
 			}
 			catch (Exception ex) { _ribbonFailed = true; Logger.LogError("Ошибка добавления Схемы и Виды", ex); }
