@@ -173,6 +173,16 @@ namespace BimboClub
 				ToolTip = "Устанавливает область подрезки вида вокруг выбранных элементов с заданным отступом."
 			};
 
+			PushButtonData pushButtonDataHideAnnotations = new PushButtonData("cmdHideViewAnnotations", "Скрыть аннотации", text4, "BimboClub.HideViewAnnotationsCommand")
+			{
+				ToolTip = "Скрывает аннотации текущего вида и сохраняет видимость 3D-рамки."
+			};
+
+			PushButtonData pushButtonDataHideLinks = new PushButtonData("cmdHideViewLinks", "Скрыть все связи", text4, "BimboClub.HideViewLinksCommand")
+			{
+				ToolTip = "Скрывает связанные файлы на текущем виде без выгрузки из проекта."
+			};
+
 			PushButtonData pushButtonDataDatumMonitor = new PushButtonData("cmdDatumMonitor", "Мониторинг осей и уровней", text4, "BimboClub.DatumMonitorCommand")
 			{
 				ToolTip = "Копирует и закрепляет оси и уровни из связи, проверяет их изменения и создаёт планы по новым уровням."
@@ -226,6 +236,8 @@ namespace BimboClub
 			SetRibbonIcon(pushButtonDataRiser, "riser");
 			SetRibbonIcon(pushButtonDataConnect, "pipe_connect");
 			SetRibbonIcon(pushButtonDataCrop, "crop");
+			SetRibbonIcon(pushButtonDataHideAnnotations, "hide_annotations");
+			SetRibbonIcon(pushButtonDataHideLinks, "hide_links");
 			SetRibbonIcon(pushButtonDataDatumMonitor, "datum_monitor");
 			SetRibbonIcon(pushButtonDataExtraSchedule, "specs");
 			SetRibbonIcon(pushButtonDataConnectConnectors, "connect");
@@ -244,6 +256,8 @@ namespace BimboClub
 					pd.AddPushButton(pushButtonDataCrop);
 					pd.AddPushButton(pushButtonDataFilterCopyBcc);
 					pd.AddPushButton(pushButtonDataTags);
+					pd.AddPushButton(pushButtonDataHideAnnotations);
+					pd.AddPushButton(pushButtonDataHideLinks);
 					pd.AddPushButton(pushButtonDataDatumMonitor);
 				}
 			}
