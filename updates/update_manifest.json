@@ -1,12 +1,12 @@
 {
-  "latestVersion": "3.0.8",
-  "releaseDate": "2026-12-07",
+  "latestVersion": "3.0.9",
+  "releaseDate": "2026-12-22",
   "changelog": [
-    "Добавлена команда «Мониторинг осей и уровней» для копирования и закрепления элементов из связи.",
-    "Команда проверяет изменения в источнике и создаёт планы этажей по новым уровням без дублей."
+    "Команда «Скрыть аннотации» скрывает аннотации на текущем виде и сохраняет видимость 3D-рамки.",
+    "Команда «Скрыть все связи» скрывает связанные файлы на текущем виде без выгрузки из проекта."
   ],
   "packages": {
-    "net48": "https://raw.githubusercontent.com/Nesterro/BimboClub/93e9183ce959025021b190c88b5cbb9f1d1529b6/updates/packages/3.0.8/bimboclub_net48.zip",
-    "net8": "https://raw.githubusercontent.com/Nesterro/BimboClub/93e9183ce959025021b190c88b5cbb9f1d1529b6/updates/packages/3.0.8/bimboclub_net8.zip"
+    "net48": "https://raw.githubusercontent.com/Nesterro/BimboClub/4b1231d95b3bdb86c8fef338b4a29f6df0f26714/updates/packages/3.0.9/bimboclub_net48.zip",
+    "net8": "https://raw.githubusercontent.com/Nesterro/BimboClub/4b1231d95b3bdb86c8fef338b4a29f6df0f26714/updates/packages/3.0.9/bimboclub_net8.zip"
   }
 }
